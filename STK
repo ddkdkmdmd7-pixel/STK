@@ -1,0 +1,596 @@
+-- ================================================
+-- STK ADVANCED SCRIPT | Rayfield Style UI
+-- Delta Executor Compatible | By Script
+-- ================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+local playerGui = player.PlayerGui
+local mouse = player:GetMouse()
+
+-- Karakter referansları
+local function getChar()
+    return player.Character
+end
+local function getRoot()
+    local c = getChar()
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+local function getHum()
+    local c = getChar()
+    return c and c:FindFirstChild("Humanoid")
+end
+
+-- ================================================
+-- AYARLAR
+-- ================================================
+local Settings = {
+    -- Ana Sayfa
+    KillAll       = false,
+    AutoRevive    = false,
+    WalkSpeed     = 16,
+    GodMode       = false,
+    -- Auto Farm
+    CoinFarm      = false,
+    AutoKillFarm  = false,
+    -- Teleport
+    TpKiller      = false,
+    TpDowned      = false,
+    TpChest       = false,
+    -- ESP
+    KillerESP     = false,
+    DownedESP     = false,
+    InnocentESP   = false,
+    AllESP        = false,
+    -- Çeşitli
+    AntiAFK       = true,
+}
+
+-- ================================================
+-- YARDIMCI FONKSİYONLAR
+-- ================================================
+local function isKiller(p)
+    local char = p and p.Character
+    if not char then return false end
+    if p.Team and tostring(p.Team.Name):lower():find("killer") then return true end
+    for _, v in pairs(char:GetChildren()) do
+        if v:IsA("Tool") then return true end
+    end
+    return false
+end
+
+local function isDowned(p)
+    local char = p and p.Character
+    if not char then return false end
+    local hum = char:FindFirstChild("Humanoid")
+    return hum and hum.Health > 0 and hum.Health < hum.MaxHealth * 0.35
+end
+
+-- ================================================
+-- ESP SİSTEMİ
+-- ================================================
+local espConnections = {}
+
+local function removeESP(p)
+    if not p or not p.Character then return end
+    for _, obj in pairs(p.Character:GetDescendants()) do
+        if obj.Name == "STK_BB" or obj.Name == "STK_HL" then
+            pcall(function() obj:Destroy() end)
+        end
+    end
+end
+
+local function applyESP(p, color, tag)
+    if not p or p == player then return end
+    local char = p.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChild("Humanoid")
+    if not root or not hum or hum.Health <= 0 then return end
+
+    -- Highlight
+    if not char:FindFirstChild("STK_HL") then
+        local hl = Instance.new("SelectionBox")
+        hl.Name = "STK_HL"
+        hl.Color3 = color
+        hl.SurfaceColor3 = color
+        hl.SurfaceTransparency = 0.65
+        hl.LineThickness = 0.06
+        hl.Adornee = char
+        hl.Parent = char
+    end
+
+    -- Billboard
+    if not root:FindFirstChild("STK_BB") then
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "STK_BB"
+        bb.Size = UDim2.new(0, 130, 0, 45)
+        bb.StudsOffset = Vector3.new(0, 3.2, 0)
+        bb.AlwaysOnTop = true
+        bb.Parent = root
+
+        local nameLbl = Instance.new("TextLabel")
+        nameLbl.Name = "NameLbl"
+        nameLbl.Size = UDim2.new(1, 0, 0.55, 0)
+        nameLbl.BackgroundTransparency = 1
+        nameLbl.TextColor3 = color
+        nameLbl.TextScaled = true
+        nameLbl.Font = Enum.Font.GothamBold
+        nameLbl.Text = tag .. " " .. p.Name
+        nameLbl.Parent = bb
+
+        local hpLbl = Instance.new("TextLabel")
+        hpLbl.Name = "HPLbl"
+        hpLbl.Size = UDim2.new(1, 0, 0.45, 0)
+        hpLbl.Position = UDim2.new(0, 0, 0.55, 0)
+        hpLbl.BackgroundTransparency = 1
+        hpLbl.TextColor3 = Color3.fromRGB(220, 220, 220)
+        hpLbl.TextScaled = true
+        hpLbl.Font = Enum.Font.Gotham
+        hpLbl.Text = "❤️ " .. math.floor(hum.Health)
+        hpLbl.Parent = bb
+    end
+end
+
+-- ESP Güncelleme döngüsü
+task.spawn(function()
+    while true do
+        task.wait(0.25)
+        for _, p in pairs(Players:GetPlayers()) do
+            if p == player then continue end
+            local show = false
+            local color = Color3.fromRGB(255,255,255)
+            local tag = "👤"
+
+            if Settings.AllESP or Settings.KillerESP and isKiller(p) then
+                show = true
+                color = Color3.fromRGB(255, 50, 50)
+                tag = "🔪"
+            elseif Settings.AllESP or Settings.DownedESP and isDowned(p) then
+                show = true
+                color = Color3.fromRGB(255, 220, 0)
+                tag = "💀"
+            elseif Settings.AllESP or Settings.InnocentESP and not isKiller(p) and not isDowned(p) then
+                show = true
+                color = Color3.fromRGB(80, 160, 255)
+                tag = "👤"
+            end
+
+            if show then
+                applyESP(p, color, tag)
+                -- HP güncelle
+                local char = p.Character
+                if char then
+                    local root = char:FindFirstChild("HumanoidRootPart")
+                    local hum = char:FindFirstChild("Humanoid")
+                    if root and hum then
+                        local bb = root:FindFirstChild("STK_BB")
+                        if bb then
+                            local hp = bb:FindFirstChild("HPLbl")
+                            if hp then hp.Text = "❤️ " .. math.floor(hum.Health) end
+                        end
+                    end
+                end
+            else
+                removeESP(p)
+            end
+        end
+    end
+end)
+
+-- ================================================
+-- KİLL ALL (Katilken herkesi öldür)
+-- ================================================
+task.spawn(function()
+    while true do
+        task.wait(0.15)
+        if not Settings.KillAll then continue end
+        local root = getRoot()
+        if not root then continue end
+        for _, p in pairs(Players:GetPlayers()) do
+            if p == player then continue end
+            local char = p.Character
+            if not char then continue end
+            local pRoot = char:FindFirstChild("HumanoidRootPart")
+            local hum = char:FindFirstChild("Humanoid")
+            if pRoot and hum and hum.Health > 0 then
+                root.CFrame = CFrame.new(pRoot.Position + Vector3.new(0, 0, 1.5))
+                local tool = getChar() and getChar():FindFirstChildWhichIsA("Tool")
+                if tool then
+                    local remote = tool:FindFirstChildWhichIsA("RemoteEvent")
+                    if remote then pcall(function() remote:FireServer(pRoot) end) end
+                end
+                task.wait(0.1)
+            end
+        end
+    end
+end)
+
+-- ================================================
+-- AUTO REVİVE
+-- ================================================
+task.spawn(function()
+    while true do
+        task.wait(0.4)
+        if not Settings.AutoRevive then continue end
+        local root = getRoot()
+        if not root then continue end
+        for _, p in pairs(Players:GetPlayers()) do
+            if p == player then continue end
+            local char = p.Character
+            if not char then continue end
+            local pRoot = char:FindFirstChild("HumanoidRootPart")
+            local hum = char:FindFirstChild("Humanoid")
+            if pRoot and hum and hum.Health > 0 and hum.Health < hum.MaxHealth * 0.4 then
+                root.CFrame = CFrame.new(pRoot.Position + Vector3.new(1.5, 0, 0))
+                local prompt = char:FindFirstChildWhichIsA("ProximityPrompt", true)
+                if prompt then pcall(function() fireproximityprompt(prompt) end) end
+                task.wait(0.3)
+            end
+        end
+    end
+end)
+
+-- ================================================
+-- HIZLANMA
+-- ================================================
+RunService.RenderStepped:Connect(function()
+    local hum = getHum()
+    if hum then hum.WalkSpeed = Settings.WalkSpeed end
+end)
+
+-- ================================================
+-- ÖLÜMSÜZLÜK
+-- ================================================
+task.spawn(function()
+    while true do
+        task.wait(0.2)
+        if not Settings.GodMode then continue end
+        local hum = getHum()
+        if hum then hum.Health = hum.MaxHealth end
+    end
+end)
+
+-- ================================================
+-- COIN FARM
+-- ================================================
+task.spawn(function()
+    while true do
+        task.wait(0.08)
+        if not Settings.CoinFarm then continue end
+        local root = getRoot()
+        if not root then continue end
+        for _, obj in pairs(Workspace:GetDescendants()) do
+            if not Settings.CoinFarm then break end
+            local name = obj.Name:lower()
+            if obj:IsA("BasePart") and (name:find("coin") or name:find("cash") or name:find("money") or name:find("gem")) then
+                root.CFrame = CFrame.new(obj.Position)
+                task.wait(0.05)
+            end
+        end
+    end
+end)
+
+-- ================================================
+-- AUTO KİLL FARM (Katilken)
+-- ================================================
+task.spawn(function()
+    while true do
+        task.wait(0.15)
+        if not Settings.AutoKillFarm then continue end
+        local root = getRoot()
+        if not root then continue end
+        for _, p in pairs(Players:GetPlayers()) do
+            if p == player then continue end
+            local char = p.Character
+            if not char then continue end
+            local pRoot = char:FindFirstChild("HumanoidRootPart")
+            local hum = char:FindFirstChild("Humanoid")
+            if pRoot and hum and hum.Health > 0 then
+                root.CFrame = CFrame.new(pRoot.Position + Vector3.new(0, 0, 1.5))
+                local tool = getChar() and getChar():FindFirstChildWhichIsA("Tool")
+                if tool then
+                    local remote = tool:FindFirstChildWhichIsA("RemoteEvent")
+                    if remote then pcall(function() remote:FireServer(pRoot) end) end
+                end
+                task.wait(0.1)
+            end
+        end
+    end
+end)
+
+-- ================================================
+-- TELEPORT DÖNGÜSÜ
+-- ================================================
+task.spawn(function()
+    while true do
+        task.wait(0.3)
+        local root = getRoot()
+        if not root then continue end
+
+        if Settings.TpKiller then
+            for _, p in pairs(Players:GetPlayers()) do
+                if isKiller(p) and p.Character then
+                    local r = p.Character:FindFirstChild("HumanoidRootPart")
+                    if r then root.CFrame = CFrame.new(r.Position + Vector3.new(3, 0, 0)) end
+                end
+            end
+        end
+
+        if Settings.TpDowned then
+            for _, p in pairs(Players:GetPlayers()) do
+                if isDowned(p) and p.Character then
+                    local r = p.Character:FindFirstChild("HumanoidRootPart")
+                    if r then root.CFrame = CFrame.new(r.Position + Vector3.new(2, 0, 0)) end
+                end
+            end
+        end
+
+        if Settings.TpChest then
+            for _, obj in pairs(Workspace:GetDescendants()) do
+                local name = obj.Name:lower()
+                if obj:IsA("BasePart") and (name:find("chest") or name:find("crate") or name:find("box")) then
+                    root.CFrame = CFrame.new(obj.Position + Vector3.new(0, 3, 0))
+                    Settings.TpChest = false
+                    break
+                end
+            end
+        end
+    end
+end)
+
+-- ================================================
+-- ANTİ AFK
+-- ================================================
+task.spawn(function()
+    while true do
+        task.wait(60)
+        if not Settings.AntiAFK then continue end
+        local vu = game:GetService("VirtualUser")
+        vu:Button2Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+        task.wait(0.1)
+        vu:Button2Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+    end
+end)
+
+-- ================================================
+-- RAYFIELD STYLE GUI
+-- ================================================
+local gui = Instance.new("ScreenGui")
+gui.Name = "STK_Rayfield"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 999
+gui.Parent = playerGui
+
+-- Renkler
+local C = {
+    bg        = Color3.fromRGB(18, 18, 28),
+    sidebar   = Color3.fromRGB(25, 25, 40),
+    accent    = Color3.fromRGB(100, 80, 255),
+    accentDim = Color3.fromRGB(60, 45, 180),
+    text      = Color3.fromRGB(240, 240, 255),
+    subtext   = Color3.fromRGB(160, 160, 190),
+    on        = Color3.fromRGB(80, 220, 130),
+    off       = Color3.fromRGB(80, 80, 100),
+    panel     = Color3.fromRGB(30, 30, 48),
+    hover     = Color3.fromRGB(40, 40, 60),
+}
+
+-- Ana pencere
+local mainWin = Instance.new("Frame")
+mainWin.Name = "MainWindow"
+mainWin.Size = UDim2.new(0, 560, 0, 380)
+mainWin.Position = UDim2.new(0.5, -280, 0.5, -190)
+mainWin.BackgroundColor3 = C.bg
+mainWin.BorderSizePixel = 0
+mainWin.Active = true
+mainWin.Parent = gui
+Instance.new("UICorner", mainWin).CornerRadius = UDim.new(0, 14)
+
+-- Gölge
+local shadow = Instance.new("ImageLabel")
+shadow.Name = "Shadow"
+shadow.AnchorPoint = Vector2.new(0.5, 0.5)
+shadow.BackgroundTransparency = 1
+shadow.Position = UDim2.new(0.5, 0, 0.5, 8)
+shadow.Size = UDim2.new(1, 30, 1, 30)
+shadow.ZIndex = -1
+shadow.Image = "rbxassetid://6014261993"
+shadow.ImageColor3 = Color3.fromRGB(0,0,0)
+shadow.ImageTransparency = 0.4
+shadow.ScaleType = Enum.ScaleType.Slice
+shadow.SliceCenter = Rect.new(49,49,450,450)
+shadow.Parent = mainWin
+
+-- Başlık barı
+local titleFrame = Instance.new("Frame")
+titleFrame.Size = UDim2.new(1, 0, 0, 46)
+titleFrame.BackgroundColor3 = C.sidebar
+titleFrame.BorderSizePixel = 0
+titleFrame.Parent = mainWin
+Instance.new("UICorner", titleFrame).CornerRadius = UDim.new(0, 14)
+
+-- Alt düzeltme (köşe sadece üstte)
+local titleFix = Instance.new("Frame")
+titleFix.Size = UDim2.new(1, 0, 0, 14)
+titleFix.Position = UDim2.new(0, 0, 1, -14)
+titleFix.BackgroundColor3 = C.sidebar
+titleFix.BorderSizePixel = 0
+titleFix.Parent = titleFrame
+
+-- Logo / İsim
+local logoLabel = Instance.new("TextLabel")
+logoLabel.Size = UDim2.new(0, 200, 1, 0)
+logoLabel.Position = UDim2.new(0, 16, 0, 0)
+logoLabel.BackgroundTransparency = 1
+logoLabel.Text = "🔪  STK Script"
+logoLabel.TextColor3 = C.text
+logoLabel.TextSize = 17
+logoLabel.Font = Enum.Font.GothamBold
+logoLabel.TextXAlignment = Enum.TextXAlignment.Left
+logoLabel.Parent = titleFrame
+
+-- Minimize (-)
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 30, 0, 30)
+minBtn.Position = UDim2.new(1, -72, 0.5, -15)
+minBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 90)
+minBtn.Text = "−"
+minBtn.TextColor3 = C.text
+minBtn.TextSize = 18
+minBtn.Font = Enum.Font.GothamBold
+minBtn.BorderSizePixel = 0
+minBtn.Parent = titleFrame
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 8)
+
+-- Kapat (X)
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 30, 0, 30)
+closeBtn.Position = UDim2.new(1, -36, 0.5, -15)
+closeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 60)
+closeBtn.Text = "✕"
+closeBtn.TextColor3 = Color3.fromRGB(255,255,255)
+closeBtn.TextSize = 15
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.BorderSizePixel = 0
+closeBtn.Parent = titleFrame
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
+
+-- Minimize tuşu
+local minimized = false
+local contentFrame -- ileride tanımlanacak
+
+minBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    if minimized then
+        mainWin.Size = UDim2.new(0, 560, 0, 46)
+        minBtn.Text = "+"
+    else
+        mainWin.Size = UDim2.new(0, 560, 0, 380)
+        minBtn.Text = "−"
+    end
+end)
+
+-- Kapat tuşu
+local miniBar = Instance.new("Frame")
+miniBar.Name = "MiniBar"
+miniBar.Size = UDim2.new(0, 120, 0, 36)
+miniBar.Position = UDim2.new(0.5, -60, 0.5, -18)
+miniBar.BackgroundColor3 = Color3.fromRGB(25, 25, 40)
+miniBar.BackgroundTransparency = 0.3
+miniBar.BorderSizePixel = 0
+miniBar.Visible = false
+miniBar.Active = true
+miniBar.Parent = gui
+Instance.new("UICorner", miniBar).CornerRadius = UDim.new(0, 10)
+
+local miniLabel = Instance.new("TextLabel")
+miniLabel.Size = UDim2.new(1, 0, 1, 0)
+miniLabel.BackgroundTransparency = 1
+miniLabel.Text = "Rayfield"
+miniLabel.TextColor3 = Color3.fromRGB(180, 180, 210)
+miniLabel.TextSize = 15
+miniLabel.Font = Enum.Font.GothamBold
+miniLabel.Parent = miniBar
+
+closeBtn.MouseButton1Click:Connect(function()
+    mainWin.Visible = false
+    miniBar.Visible = true
+end)
+
+-- MiniBar tıklanınca geri aç
+miniBar.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        mainWin.Visible = true
+        miniBar.Visible = false
+    end
+end)
+
+-- MiniBar sürükleme
+local miniDragging = false
+local miniDragStart, miniStartPos2
+
+miniBar.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        miniDragging = true
+        miniDragStart = inp.Position
+        miniStartPos2 = miniBar.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(inp)
+    if miniDragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+        local delta = inp.Position - miniDragStart
+        miniBar.Position = UDim2.new(
+            miniStartPos2.X.Scale, miniStartPos2.X.Offset + delta.X,
+            miniStartPos2.Y.Scale, miniStartPos2.Y.Offset + delta.Y
+        )
+    end
+end)
+UserInputService.InputEnded:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        miniDragging = false
+    end
+end)
+
+-- Ana pencere sürükleme
+local dragging = false
+local dragStart, startPos
+
+titleFrame.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = inp.Position
+        startPos = mainWin.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(inp)
+    if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+        local delta = inp.Position - dragStart
+        mainWin.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+UserInputService.InputEnded:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+-- Sol sidebar (tab butonları)
+local sidebar = Instance.new("Frame")
+sidebar.Size = UDim2.new(0, 130, 1, -46)
+sidebar.Position = UDim2.new(0, 0, 0, 46)
+sidebar.BackgroundColor3 = C.sidebar
+sidebar.BorderSizePixel = 0
+sidebar.Parent = mainWin
+
+local sidebarFix = Instance.new("Frame")
+sidebarFix.Size = UDim2.new(0, 14, 1, 0)
+sidebarFix.Position = UDim2.new(1, -14, 0, 0)
+sidebarFix.BackgroundColor3 = C.sidebar
+sidebarFix.BorderSizePixel = 0
+sidebarFix.Parent = sidebar
+
+local sidebarCorner = Instance.new("UICorner")
+sidebarCorner.CornerRadius = UDim.new(0, 14)
+sidebarCorner.Parent = sidebar
+
+-- İçerik alanı
+contentFrame = Instance.new("Frame")
+contentFrame.Size = UDim2.new(1, -130, 1, -46)
+contentFrame.Position = UDim2.new(0, 130, 0, 46)
+contentFrame.BackgroundTransparency = 1
+contentFrame.BorderSizePixel = 0
+contentFrame.Parent = mainWin
+
+-- ================================================
+-- TAB SİSTEMİ
+-- ===
